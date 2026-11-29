@@ -10,7 +10,14 @@ export default function TaskModal({ initial, onClose, onSave, onDelete, busy }) 
     due_date: initial?.due_date || '',
   })
   const change = (key) => (event) => setForm((old) => ({ ...old, [key]: event.target.value }))
-  const submit = (event) => { event.preventDefault(); onSave({ ...form, due_date: form.due_date || null }) }
+  const submit = async (event) => {
+  event.preventDefault()
+
+  await onSave({
+    ...form,
+    due_date: form.due_date || null,
+  })
+}
 
   return (
     <Modal title={initial ? 'Edit task' : 'Create a task'} subtitle="Give this work a clear next step." onClose={onClose}>

@@ -37,10 +37,10 @@ function SortableTask({ card, onEdit, canEdit }) {
   })
   return (
     <article ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={`task-card ${isDragging ? 'dragging' : ''}`} onClick={() => onEdit(card)}>
-      <div className="task-card-top"><span className={`priority-dot ${priorityClass(card.priority)}`}/><span className={`priority-label ${priorityClass(card.priority)}`}>{(card.priority || 'MEDIUM').toLowerCase()}</span><button className="drag-handle" {...attributes} {...listeners} onClick={(e) => e.stopPropagation()} title="Drag task"><GripVertical size={15}/></button></div>
+      <div className="task-card-top"><span className={`priority-dot ${priorityClass(card.priority)}`} /><span className={`priority-label ${priorityClass(card.priority)}`}>{(card.priority || 'MEDIUM').toLowerCase()}</span><button className="drag-handle" {...attributes} {...listeners} onClick={(e) => e.stopPropagation()} title="Drag task"><GripVertical size={15} /></button></div>
       <h4>{card.title}</h4>
       {card.description && <p className="task-description">{card.description}</p>}
-      <div className="task-card-footer">{card.due_date ? <span className="due-date"><CalendarDays size={13}/>{dateLabel(card.due_date)}</span> : <span/>}<span className="task-assignee">{(card.title || 'T').slice(0,1).toUpperCase()}</span></div>
+      <div className="task-card-footer">{card.due_date ? <span className="due-date"><CalendarDays size={13} />{dateLabel(card.due_date)}</span> : <span />}<span className="task-assignee">{(card.title || 'T').slice(0, 1).toUpperCase()}</span></div>
     </article>
   )
 }
@@ -56,16 +56,16 @@ function SortableColumn({ list, cards, index, onAdd, onEditTask, onEditList, can
   return (
     <section ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={`board-column column-${tone} ${isDragging ? 'column-dragging' : ''}`}>
       <div className="column-heading">
-        <div className="column-title-wrap"><span className={`column-indicator ${tone}`}/><h3>{list.title}</h3><span className="column-count">{cards.length}</span></div>
-        <div className="column-tools"><button className="icon-btn tiny" {...attributes} {...listeners} title="Drag column"><GripVertical size={15}/></button><button className="icon-btn tiny" onClick={() => onEditList(list)} title="Edit column"><MoreHorizontal size={17}/></button></div>
+        <div className="column-title-wrap"><span className={`column-indicator ${tone}`} /><h3>{list.title}</h3><span className="column-count">{cards.length}</span></div>
+        <div className="column-tools"><button className="icon-btn tiny" {...attributes} {...listeners} title="Drag column"><GripVertical size={15} /></button><button className="icon-btn tiny" onClick={() => onEditList(list)} title="Edit column"><MoreHorizontal size={17} /></button></div>
       </div>
       <div className="column-dropzone" onDragOver={onDropZone}>
         <SortableContext items={taskIds} strategy={verticalListSortingStrategy}>
-          {cards.map((card) => <SortableTask key={card.id} card={card} onEdit={onEditTask} canEdit={canEdit}/>)}
+          {cards.map((card) => <SortableTask key={card.id} card={card} onEdit={onEditTask} canEdit={canEdit} />)}
         </SortableContext>
-        {!cards.length && <div className="column-empty"><Circle size={17}/><span>Drop a task here</span></div>}
+        {!cards.length && <div className="column-empty"><Circle size={17} /><span>Drop a task here</span></div>}
       </div>
-      {canEdit && <button className="add-task-btn" onClick={() => onAdd(list)}><Plus size={16}/> Add a task</button>}
+      {canEdit && <button className="add-task-btn" onClick={() => onAdd(list)}><Plus size={16} /> Add a task</button>}
     </section>
   )
 }
@@ -135,38 +135,106 @@ export default function BoardView({ board, onBack }) {
 
   const refresh = async () => loadBoard()
 
-  const saveTask = async (form) => {
-    if (!taskModal?.list) return
-    setSaving(true)
-    try {
-      if (taskModal.card) await api.patch(`/boards/${board.id}/cards/${taskModal.card.id}/`, form)
-      else await api.post(`/boards/${board.id}/lists/${taskModal.list.id}/cards/`, form)
-      setTaskModal(null); await refresh()
-    } catch (err) { setError(err.response?.data?.detail || 'Could not save task.') }
-    finally { setSaving(false) }
-  }
+ 
+const saveTask = async (form) => {
+  if (!taskModal?.list || saving) return
 
-  const deleteTask = async () => {
-    if (!taskModal?.card || !window.confirm('Delete this task?')) return
-    setSaving(true)
-    try { await api.delete(`/boards/${board.id}/cards/${taskModal.card.id}/`); setTaskModal(null); await refresh() }
-    catch { setError('Could not delete task.') }
-    finally { setSaving(false) }
+  setSaving(true)
+  setError('')
+
+  try {
+    if (taskModal.card) {
+      // Update existing task
+      await api.patch(
+        `/boards/${board.id}/cards/${taskModal.card.id}/`,
+        form
+      )
+    } else {
+      // Create new task
+      await api.post(
+        `/boards/${board.id}/lists/${taskModal.list.id}/cards/`,
+        form
+      )
+    }
+
+    // Close modal after successful API response
+    setTaskModal(null)
+
+    // Refresh board to display updated task
+    await loadBoard()
+
+  } catch (err) {
+    setError(
+      err.response?.data?.detail || 'Could not save task.'
+    )
+  } finally {
+    setSaving(false)
   }
+}
+
+
+ const deleteTask = async () => {
+  if (!taskModal?.card || saving) return
+  if (!window.confirm('Delete this task?')) return
+
+  setSaving(true)
+  setError('')
+
+  try {
+    await api.delete(`/boards/${board.id}/cards/${taskModal.card.id}/`)
+
+    setTaskModal(null)
+    await loadBoard()
+  } catch (err) {
+    setError(err.response?.data?.detail || 'Could not delete task.')
+  } finally {
+    setSaving(false)
+  }
+}
 
   const createList = async (event) => {
-    event.preventDefault(); setSaving(true)
-    try { await api.post(`/boards/${board.id}/lists/`, { title: listTitle }); setListModal(false); setListTitle(''); await refresh() }
-    catch (err) { setError(err.response?.data?.detail || 'Could not create list.') }
-    finally { setSaving(false) }
+  event.preventDefault()
+
+  if (saving || !listTitle.trim()) return
+
+  setSaving(true)
+  setError('')
+
+  try {
+    await api.post(`/boards/${board.id}/lists/`, {
+      title: listTitle.trim(),
+    })
+
+    setListModal(false)
+    setListTitle('')
+    await loadBoard()
+  } catch (err) {
+    setError(err.response?.data?.detail || 'Could not create list.')
+  } finally {
+    setSaving(false)
   }
+}
 
   const editList = async (list) => {
-    const title = window.prompt('Rename this list:', list.title)
-    if (!title?.trim() || title.trim() === list.title) return
-    try { await api.patch(`/boards/${board.id}/lists/${list.id}/`, { title: title.trim() }); await refresh() }
-    catch { setError('Could not rename list.') }
+  const title = window.prompt('Rename this list:', list.title)
+
+  if (!title?.trim() || title.trim() === list.title || saving) return
+
+  setSaving(true)
+  setError('')
+
+  try {
+    await api.patch(`/boards/${board.id}/lists/${list.id}/`, {
+      title: title.trim(),
+    })
+
+    await loadBoard()
+  } catch (err) {
+    setError(err.response?.data?.detail || 'Could not rename list.')
+  } finally {
+    setSaving(false)
   }
+}
 
   const handleDragEnd = async ({ active, over }) => {
     if (!over || !canEdit || active.id === over.id) return
@@ -226,29 +294,29 @@ export default function BoardView({ board, onBack }) {
     <div className="app-shell board-shell">
       <aside className="sidebar">
         <div className="brand"><span className="brand-mark"><span className="brand-glyph">f</span></span> flowboard</div>
-        <button className="back-workspace" onClick={onBack}><ArrowLeft size={16}/> All boards</button>
+        <button className="back-workspace" onClick={onBack}><ArrowLeft size={16} /> All boards</button>
         <div className="side-label">CURRENT BOARD</div>
-        <div className="current-board-nav"><span className="board-dot violet"/><b>{board.title}</b></div>
+        <div className="current-board-nav"><span className="board-dot violet" /><b>{board.title}</b></div>
         <div className="side-label side-label-spaced">BOARD TOOLS</div>
-        <button className="side-link active"><LayoutGridIcon/> Board view</button>
-        <button className="side-link" onClick={() => { setShowMembers(true); loadMembers() }}><Users size={17}/> Members</button>
-        <div className="sidebar-bottom"><div className="workspace-note"><Sparkles size={16}/><span>Small steps add up<br/>to big progress.</span></div><div className="profile-mini"><div className="avatar">{(user?.username || 'U').slice(0,1).toUpperCase()}</div><div className="profile-text"><b>{user?.username}</b><small>{role.toLowerCase()} access</small></div></div></div>
+        <button className="side-link active"><LayoutGridIcon /> Board view</button>
+        <button className="side-link" onClick={() => { setShowMembers(true); loadMembers() }}><Users size={17} /> Members</button>
+        <div className="sidebar-bottom"><div className="workspace-note"><Sparkles size={16} /><span>Small steps add up<br />to big progress.</span></div><div className="profile-mini"><div className="avatar">{(user?.username || 'U').slice(0, 1).toUpperCase()}</div><div className="profile-text"><b>{user?.username}</b><small>{role.toLowerCase()} access</small></div></div></div>
       </aside>
       <main className="main-area board-main">
         <header className="topbar">
           <div className="breadcrumbs"><button onClick={onBack}>Boards</button><b>/</b><strong>{board.title}</strong></div>
-          <div className="topbar-actions"><div className="search-box board-search"><Search size={16}/><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a task…"/></div><div className="avatar avatar-top">{(user?.username || 'U').slice(0,1).toUpperCase()}</div></div>
+          <div className="topbar-actions"><div className="search-box board-search"><Search size={16} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a task…" /></div><div className="avatar avatar-top">{(user?.username || 'U').slice(0, 1).toUpperCase()}</div></div>
         </header>
         <div className="board-content">
-          <div className="board-title-row"><div><div className="eyebrow"><span className="live-dot"/> PROJECT BOARD</div><h1>{board.title}</h1><p>{board.description || 'A shared space to turn plans into progress.'}</p></div><div className="board-actions"><div className="avatar-stack"><span>{(user?.username || 'U').slice(0,1).toUpperCase()}</span><span><Users size={13}/></span></div><button className="btn btn-outline" onClick={() => { setShowMembers(true); loadMembers() }}><Users size={16}/> Share</button><button className="btn btn-primary" disabled={!canEdit} onClick={() => setListModal(true)}><Plus size={16}/> Add list</button></div></div>
-          <div className="board-toolbar"><div className="board-summary"><span><span className="summary-dot"/>{lists.length} lists</span><i/><span>{totalCards} tasks</span><i/><span className="role-chip">{role.toLowerCase()}</span></div><div className="toolbar-filters"><label className="filter-select"><SlidersHorizontal size={15}/><select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)}><option value="ALL">All priorities</option><option value="HIGH">High priority</option><option value="MEDIUM">Medium priority</option><option value="LOW">Low priority</option></select><ChevronDown size={14}/></label><button className="btn btn-quiet btn-sm" onClick={refresh}><Sparkles size={14}/> Refresh</button></div></div>
-          {error && <div className="inline-error board-error"><span>{error}</span><button onClick={() => setError('')}><X size={15}/></button></div>}
-          {loading ? <div className="board-loading">{[1,2,3].map((x) => <div className="skeleton-column" key={x}/>)}</div> : (
+          <div className="board-title-row"><div><div className="eyebrow"><span className="live-dot" /> PROJECT BOARD</div><h1>{board.title}</h1><p>{board.description || 'A shared space to turn plans into progress.'}</p></div><div className="board-actions"><div className="avatar-stack"><span>{(user?.username || 'U').slice(0, 1).toUpperCase()}</span><span><Users size={13} /></span></div><button className="btn btn-outline" onClick={() => { setShowMembers(true); loadMembers() }}><Users size={16} /> Share</button><button className="btn btn-primary" disabled={!canEdit} onClick={() => setListModal(true)}><Plus size={16} /> Add list</button></div></div>
+          <div className="board-toolbar"><div className="board-summary"><span><span className="summary-dot" />{lists.length} lists</span><i /><span>{totalCards} tasks</span><i /><span className="role-chip">{role.toLowerCase()}</span></div><div className="toolbar-filters"><label className="filter-select"><SlidersHorizontal size={15} /><select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)}><option value="ALL">All priorities</option><option value="HIGH">High priority</option><option value="MEDIUM">Medium priority</option><option value="LOW">Low priority</option></select><ChevronDown size={14} /></label><button className="btn btn-quiet btn-sm" onClick={refresh}><Sparkles size={14} /> Refresh</button></div></div>
+          {error && <div className="inline-error board-error"><span>{error}</span><button onClick={() => setError('')}><X size={15} /></button></div>}
+          {loading ? <div className="board-loading">{[1, 2, 3].map((x) => <div className="skeleton-column" key={x} />)}</div> : (
             <DndContext sensors={sensors} collisionDetection={closestCorners} onDragEnd={handleDragEnd}>
               <SortableContext items={lists.map((list) => `list-${list.id}`)} strategy={horizontalListSortingStrategy}>
                 <div className="columns-scroller">
-                  {lists.map((list, index) => <SortableColumn key={list.id} list={list} cards={visibleCards[list.id] || []} index={index} canEdit={canEdit} onAdd={(item) => setTaskModal({ list: item })} onEditTask={(card) => canEdit && setTaskModal({ list: lists.find((item) => item.id === card.board_list) || list, card })} onEditList={editList}/>)}
-                  {canEdit && <button className="add-column" onClick={() => setListModal(true)}><Plus size={17}/> Add another list</button>}
+                  {lists.map((list, index) => <SortableColumn key={list.id} list={list} cards={visibleCards[list.id] || []} index={index} canEdit={canEdit} onAdd={(item) => setTaskModal({ list: item })} onEditTask={(card) => canEdit && setTaskModal({ list: lists.find((item) => item.id === card.board_list) || list, card })} onEditList={editList} />)}
+                  {canEdit && <button className="add-column" onClick={() => setListModal(true)}><Plus size={17} /> Add another list</button>}
                 </div>
               </SortableContext>
             </DndContext>
@@ -257,11 +325,11 @@ export default function BoardView({ board, onBack }) {
           <footer className="board-footer"><span>Drag tasks to keep the momentum going.</span><span>LAST SYNCED JUST NOW</span></footer>
         </div>
       </main>
-      {taskModal && <TaskModal initial={taskModal.card} onClose={() => setTaskModal(null)} onSave={saveTask} onDelete={deleteTask} busy={saving}/>}
-      {listModal && <Modal title="Add a list" subtitle="Create another stage for your workflow." onClose={() => setListModal(false)}><form className="modal-form" onSubmit={createList}><label>List name<input autoFocus value={listTitle} onChange={(e) => setListTitle(e.target.value)} placeholder="e.g. In review" required maxLength={100}/></label><div className="modal-actions"><span className="action-spacer"/><button type="button" className="btn btn-quiet" onClick={() => setListModal(false)}>Cancel</button><button className="btn btn-primary" disabled={saving}>{saving ? 'Creating…' : 'Create list'}</button></div></form></Modal>}
-      {showMembers && <Modal title="Board members" subtitle="Invite teammates and manage their access." onClose={() => setShowMembers(false)} wide><div className="members-panel">{isOwner && <form className="invite-form" onSubmit={inviteMember}><input type="email" value={memberEmail} onChange={(e) => setMemberEmail(e.target.value)} placeholder="teammate@company.com" required/><select value={memberRole} onChange={(e) => setMemberRole(e.target.value)}><option value="MEMBER">Member</option><option value="VIEWER">Viewer</option></select><button className="btn btn-primary" disabled={busyMember}><Plus size={15}/> Invite</button></form>}{!isOwner && <p className="member-readonly-note">Only the board owner can manage membership with the current API.</p>}<div className="member-list">{members.map((member) => <div className="member-row" key={member.id}><div className="avatar">{(member.username || 'U').slice(0,1).toUpperCase()}</div><div className="member-info"><b>{member.username}</b><small>{member.user_email}</small></div>{isOwner ? <><select value={member.role} onChange={(e) => updateMember(member, e.target.value)}><option value="MEMBER">Member</option><option value="VIEWER">Viewer</option></select><button className="icon-btn" onClick={() => removeMember(member)}><X size={16}/></button></> : <span className="role-chip">{member.role}</span>}</div>)}{!members.length && <div className="member-empty">No members have been added yet.</div>}</div></div></Modal>}
+      {taskModal && <TaskModal initial={taskModal.card} onClose={() => setTaskModal(null)} onSave={saveTask} onDelete={deleteTask} busy={saving} />}
+      {listModal && <Modal title="Add a list" subtitle="Create another stage for your workflow." onClose={() => setListModal(false)}><form className="modal-form" onSubmit={createList}><label>List name<input autoFocus value={listTitle} onChange={(e) => setListTitle(e.target.value)} placeholder="e.g. In review" required maxLength={100} /></label><div className="modal-actions"><span className="action-spacer" /><button type="button" className="btn btn-quiet" onClick={() => setListModal(false)}>Cancel</button><button className="btn btn-primary" disabled={saving}>{saving ? 'Creating…' : 'Create list'}</button></div></form></Modal>}
+      {showMembers && <Modal title="Board members" subtitle="Invite teammates and manage their access." onClose={() => setShowMembers(false)} wide><div className="members-panel">{isOwner && <form className="invite-form" onSubmit={inviteMember}><input type="email" value={memberEmail} onChange={(e) => setMemberEmail(e.target.value)} placeholder="teammate@company.com" required /><select value={memberRole} onChange={(e) => setMemberRole(e.target.value)}><option value="MEMBER">Member</option><option value="VIEWER">Viewer</option></select><button className="btn btn-primary" disabled={busyMember}><Plus size={15} /> Invite</button></form>}{!isOwner && <p className="member-readonly-note">Only the board owner can manage membership with the current API.</p>}<div className="member-list">{members.map((member) => <div className="member-row" key={member.id}><div className="avatar">{(member.username || 'U').slice(0, 1).toUpperCase()}</div><div className="member-info"><b>{member.username}</b><small>{member.user_email}</small></div>{isOwner ? <><select value={member.role} onChange={(e) => updateMember(member, e.target.value)}><option value="MEMBER">Member</option><option value="VIEWER">Viewer</option></select><button className="icon-btn" onClick={() => removeMember(member)}><X size={16} /></button></> : <span className="role-chip">{member.role}</span>}</div>)}{!members.length && <div className="member-empty">No members have been added yet.</div>}</div></div></Modal>}
     </div>
   )
 }
 
-function LayoutGridIcon() { return <span className="grid-icon"><i/><i/><i/><i/></span> }
+function LayoutGridIcon() { return <span className="grid-icon"><i /><i /><i /><i /></span> }
